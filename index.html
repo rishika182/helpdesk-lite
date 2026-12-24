@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HelpDesk Lite</title>
+<style>body{font-family:sans-serif;max-width:720px;margin:2em auto;padding:0 16px}td,th{border:1px solid #ccc;padding:6px 10px}table{border-collapse:collapse;width:100%}</style>
+<h1>HelpDesk Lite</h1>
+<p id="stats"></p>
+<form id="new">
+  <input id="title" placeholder="Describe the problem" required>
+  <select id="priority"><option>High</option><option selected>Medium</option><option>Low</option></select>
+  <button>Add ticket</button>
+</form>
+<table><thead><tr><th>ID</th><th>Title</th><th>Priority</th><th>Status</th><th>Overdue</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+const $ = id => document.getElementById(id);
+const send = (url, method, body) =>
+  fetch(url, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+
+async function load() {
+  const tickets = await (await fetch("/tickets")).json();
+  const stats = await (await fetch("/stats")).json();
+  $("stats").textContent = ["Open", "In Progress", "Resolved"]
+    .map(s => `${s}: ${stats[s] || 0}`).join(" | ");
+  $("rows").replaceChildren(...tickets.map(t => {
+    const tr = document.createElement("tr");
+    const cell = v => { const td = tr.insertCell(); td.append(v); };
+    const pick = document.createElement("select");
+    ["Open", "In Progress", "Resolved"].forEach(s => pick.add(new Option(s, s, false, s === t.status)));
+    pick.onchange = async () => { await send(`/tickets/${t.id}`, "PATCH", {status: pick.value}); load(); };
+    cell(t.id); cell(t.title); cell(t.priority); cell(pick); cell(t.overdue ? "Yes" : "No");
+    return tr;
+  }));
+}
+$("new").onsubmit = async e => {
+  e.preventDefault();
+  await send("/tickets", "POST", {title: $("title").value, priority: $("priority").value});
+  $("title").value = "";
+  load();
+};
+load();
+</script>
